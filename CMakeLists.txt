@@ -110,8 +110,13 @@ if(MW_TRY_VULKAN)
 endif()
 
 if(MW_TRY_DIRECT3D9)
-  set(MW_BUILD_DIRECT3D9 ON)
-  message(STATUS "Direct3D9 widget has been enabled")
+  check_include_files("windows.h;d3d9.h" HAVE_D3D9_H)
+  if(HAVE_D3D9_H)
+    set(MW_BUILD_DIRECT3D9 ON)
+    message(STATUS "Direct3D9 widget has been enabled")
+  else()
+    message(WARNING "Direct3D9 widget has been disabled")
+  endif()
 endif()
 
 if(MW_BUILD_STATIC)
@@ -137,6 +142,15 @@ if(MW_USE_STB_IMAGE)
   PRIVATE
   USE_STB_IMAGE
  )
+  # e.g. Open Watcom has no SSE2 intrinsics
+  check_include_files(emmintrin.h HAVE_EMMINTRIN_H)
+  if(NOT HAVE_EMMINTRIN_H)
+    target_compile_definitions(
+  Mw
+  PRIVATE
+  STBI_NO_SIMD
+ )
+  endif()
 else()
   file(
   GLOB
@@ -363,7 +377,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "MSYS")
   USE_GDI
  )
   list(APPEND LIBRARIES gdi32 ole32 uuid)
-  if(NOT MSVC)
+  if(MINGW)
     target_link_options(
   Mw
   PRIVATE
