@@ -1270,26 +1270,19 @@ static void MwLLDrawPixmapImpl(MwLL handle, MwRect* rect, MwLLPixmap pixmap) {
 		XImage* destmask;
 		Pixmap	mask   = XCreatePixmap(handle->x11.display, handle->x11.window, rect->width, rect->height, 1);
 		GC	maskgc = XCreateGC(handle->x11.display, mask, 0, NULL);
-		char*	di     = malloc(rect->width * rect->height * 4);
-		char*	dm     = malloc(rect->width * rect->height * 4);
+		char*	di     = malloc(rect->width * rect->height * sizeof(long));
+		char*	dm     = malloc(rect->width * rect->height * sizeof(long));
 		int	y, x;
 
-		dest	 = XCreateImage(handle->x11.display, DefaultVisual(handle->x11.display, DefaultScreen(handle->x11.display)), pixmap->x11.depth, ZPixmap, 0, di, rect->width, rect->height, 32, rect->width * 4);
-		destmask = XCreateImage(handle->x11.display, DefaultVisual(handle->x11.display, DefaultScreen(handle->x11.display)), 1, ZPixmap, 0, dm, rect->width, rect->height, 32, rect->width * 4);
+		dest	 = XCreateImage(handle->x11.display, DefaultVisual(handle->x11.display, DefaultScreen(handle->x11.display)), pixmap->x11.depth, ZPixmap, 0, di, rect->width, rect->height, 32, 0);
+		destmask = XCreateImage(handle->x11.display, DefaultVisual(handle->x11.display, DefaultScreen(handle->x11.display)), 1, ZPixmap, 0, dm, rect->width, rect->height, 32, 0);
 
 		for(y = 0; y < (int)rect->height; y++) {
 			for(x = 0; x < (int)rect->width; x++) {
 				int   sy = y * pixmap->common.height / rect->height;
 				int   sx = x * pixmap->common.width / rect->width;
-				char* ipx;
-				char* opx;
-				sy = (int)sy;
-				sx = (int)sx;
 
-				ipx = &pixmap->x11.image->data[(pixmap->common.width * sy + sx) * (pixmap->x11.image->bitmap_unit / 8)];
-				opx = &di[(rect->width * y + x) * (pixmap->x11.image->bitmap_unit / 8)];
-				memcpy(opx, ipx, pixmap->x11.image->bitmap_unit / 8);
-
+				XPutPixel(dest, x, y, XGetPixel(pixmap->x11.image, sx, sy));
 				XPutPixel(destmask, x, y, XGetPixel(pixmap->x11.mask, sx, sy));
 			}
 		}
