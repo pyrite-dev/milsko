@@ -5,6 +5,10 @@
 static void layout(MwWidget handle);
 static void calc(MwWidget handle);
 
+static int border_width(MwWidget handle) {
+	return MwGetInteger(handle, MwNhasBorder) ? MwDefaultBorderWidth(handle) : 0;
+}
+
 static int wcreate(MwWidget handle) {
 	MwText	   txt = malloc(sizeof(*txt));
 	MwTextLine l;
@@ -56,6 +60,7 @@ static void draw(MwWidget handle) {
 	MwRect	clip;
 	int	th2;
 	MwRect	cursor;
+	int	bw = border_width(handle);
 
 	MwGetClipFrame(handle, &clip);
 
@@ -63,14 +68,15 @@ static void draw(MwWidget handle) {
 	r.x = 0;
 	r.y = 0;
 
-	if(MwGetInteger(handle, MwNhasBorder)){
+	if(bw){
+		/* r is modified by MwDrawWidgetBack, do not derive the text origin from it */
 		MwDrawWidgetBack(handle, &r, base, MwGetInteger(handle, MwNinverted), MwDEFAULT);
 	}else{
 		MwDrawRect(handle, &r, base);
 	}
 
-	p.x += r.x;
-	p.y += r.y;
+	p.x = bw;
+	p.y = bw;
 
 	p.y += th2 = MwTextHeight(handle, NULL, "M") / 2;
 
@@ -81,8 +87,8 @@ static void draw(MwWidget handle) {
 		p.y += MwTextHeight(handle, NULL, "M");
 	}
 
-	cursor.x      = txt->cursor.x;
-	cursor.y      = txt->cursor.y;
+	cursor.x      = txt->cursor.x + bw;
+	cursor.y      = txt->cursor.y + bw;
 	cursor.width  = 1;
 	cursor.height = MwTextHeight(handle, NULL, "M");
 	MwDrawRect(handle, &cursor, text);
@@ -94,9 +100,10 @@ static void draw(MwWidget handle) {
 static void layout(MwWidget handle) {
 	MwRect r   = {0};
 	MwText txt = handle->internal;
+	int    bw  = border_width(handle);
 
-	r.width	 = txt->width;
-	r.height = MwTextHeight(handle, NULL, "M") * arrlen(txt->lines);
+	r.width	 = txt->width + bw * 2;
+	r.height = MwTextHeight(handle, NULL, "M") * arrlen(txt->lines) + bw * 2;
 
 	MwDispatchUserHandler(handle, MwNlayoutHandler, &r);
 }
@@ -168,7 +175,10 @@ static void prop_change(MwWidget handle, const char* key) {
 		MwForceRender(handle);
 	}
 
-	if(strcmp(key, MwNhasBorder) == 0 || strcmp(key, MwNinverted) == 0) MwForceRender(handle);
+	if(strcmp(key, MwNhasBorder) == 0 || strcmp(key, MwNinverted) == 0) {
+		layout(handle);
+		MwForceRender(handle);
+	}
 }
 
 /* keeps the cursor inside the text, it can be stale after the text was replaced */
@@ -217,59 +227,55 @@ static void clamp_cursor(MwWidget handle) {
 }
 
 static void mouse_down(MwWidget handle, void* mouse) {
-	int	 th = MwTextHeight(handle, NULL, "M");
-	int	 i;
+	int	 th  = MwTextHeight(handle, NULL, "M");
+	int	 bw  = border_width(handle);
 	MwText	 txt = handle->internal;
 	MwMouse* m   = mouse;
-	MwPoint	 p   = {0};
+	char*	 text;
+	char*	 line;
+	int	 x = m->point.x - bw;
+	int	 y = m->point.y - bw;
+	int	 i;
+	int	 before;
 
-	for(i = 0; i < arrlen(txt->lines); i++) {
-		if(p.y <= m->point.y && m->point.y <= (p.y + th)) {
-			char* text = txt->lines[i].line;
-			char* line = malloc(strlen(text) + 1);
-			line[0]	   = 0;
+	if(m->button != MwMOUSE_LEFT) return;
+	if(th <= 0 || arrlen(txt->lines) == 0) return;
 
-			p.x = 0;
-			do {
-				int c;
-				int tw = MwTextWidth(handle, NULL, line);
-				int c2;
-				int l = strlen(line);
-				int n = MwUTF8ToUTF32(text, &c);
-				if(n == 0) break;
+	i = y < 0 ? 0 : y / th;
+	if(i > arrlen(txt->lines) - 1) i = arrlen(txt->lines) - 1;
 
-				/* copy the bytes as they are, index has to match the original line */
-				memcpy(line + l, text, n);
-				line[l + n] = 0;
-				text += n;
+	text = txt->lines[i].line;
+	line = malloc(strlen(text) + 1);
+	line[0] = 0;
 
-				c2 = MwTextWidth(handle, NULL, line + l) / 2;
+	txt->line     = i;
+	txt->index    = 0;
+	txt->cursor.x = 0;
+	txt->cursor.y = i * th;
 
-				p.x = tw + c2;
+	before = 0;
+	while(*text) {
+		int c;
+		int l = strlen(line);
+		int n = MwUTF8ToUTF32(text, &c);
+		int after;
 
-				if((p.x - c2) <= m->point.x && m->point.x <= p.x) {
-					/* left */
-					txt->cursor.x = p.x - c2;
-					txt->cursor.y = p.y;
-					txt->line     = i;
-					txt->index    = l;
-					break;
-				} else if(p.x <= m->point.x && ((*text) == 0 ? 1 : (m->point.x <= (p.x + c2)))) {
-					/* right */
-					txt->cursor.x = p.x + c2;
-					txt->cursor.y = p.y;
-					txt->line     = i;
-					txt->index    = strlen(line);
-					break;
-				}
+		if(n == 0) break;
 
-				p.x = MwTextWidth(handle, NULL, line);
-			} while(*text);
+		/* copy the bytes as they are, index has to match the original line */
+		memcpy(line + l, text, n);
+		line[l + n] = 0;
+		text += n;
 
-			free(line);
-		}
-		p.y += th;
+		after = MwTextWidth(handle, NULL, line);
+		if(x <= (before + after) / 2) break;
+
+		txt->index    = l + n;
+		txt->cursor.x = after;
+		before	      = after;
 	}
+
+	free(line);
 
 	MwForceRender(handle);
 }
