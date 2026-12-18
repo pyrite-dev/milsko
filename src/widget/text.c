@@ -26,6 +26,8 @@ static int wcreate(MwWidget handle) {
 	handle->internal = txt;
 
 	MwSetDefault(handle);
+	MwSetInteger(handle, MwNhasBorder, 0);
+	MwSetInteger(handle, MwNinverted, 1);
 
 	MwLLSetCursor(handle->lowlevel, &MwCursorText, &MwCursorTextMask);
 
@@ -58,7 +60,17 @@ static void draw(MwWidget handle) {
 	MwGetClipFrame(handle, &clip);
 
 	MwGetFrame(handle, &r);
-	MwDrawRect(handle, &r, base);
+	r.x = 0;
+	r.y = 0;
+
+	if(MwGetInteger(handle, MwNhasBorder)){
+		MwDrawWidgetBack(handle, &r, base, MwGetInteger(handle, MwNinverted), MwDEFAULT);
+	}else{
+		MwDrawRect(handle, &r, base);
+	}
+
+	p.x += r.x;
+	p.y += r.y;
 
 	p.y += th2 = MwTextHeight(handle, NULL, "M") / 2;
 
@@ -155,6 +167,8 @@ static void prop_change(MwWidget handle, const char* key) {
 		layout(handle);
 		MwForceRender(handle);
 	}
+
+	if(strcmp(key, MwNhasBorder) == 0 || strcmp(key, MwNinverted) == 0) MwForceRender(handle);
 }
 
 /* keeps the cursor inside the text, it can be stale after the text was replaced */

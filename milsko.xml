@@ -721,6 +721,8 @@
 		<widget name="Text">
 			<properties>
 				<property name="text" />
+				<property name="hasBorder" />
+				<property name="inverted" />
 			</properties>
 			<handlers>
 				<handler name="layout" />
