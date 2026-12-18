@@ -112,6 +112,7 @@
 		<integer name="minute" />
 		<integer name="second" />
 		<integer name="type" />
+		<integer name="singleLine" boolean="yes" />
 
 		<!-- waitMS is a special property, only applies to toplevel widget -->
 		<integer name="waitMS" common="yes" />
@@ -718,17 +719,6 @@
 				<handler name="documentActivate" />
 			</handlers>
 		</widget>
-		<widget name="Text">
-			<properties>
-				<property name="text" />
-				<property name="hasBorder" />
-				<property name="inverted" />
-			</properties>
-			<handlers>
-				<handler name="layout" />
-				<handler name="changed" />
-			</handlers>
-		</widget>
 		<widget name="Entry">
 			<properties>
 				<property name="text" />
@@ -884,6 +874,18 @@
 					</arguments>
 				</function>
 			</functions>
+		</widget>
+		<widget name="Text">
+			<properties>
+				<property name="text" />
+				<property name="hasBorder" />
+				<property name="inverted" />
+				<property nmae="singleLine" />
+			</properties>
+			<handlers>
+				<handler name="layout" />
+				<handler name="changed" />
+			</handlers>
 		</widget>
 		<widget name="Viewport">
 			<functions>

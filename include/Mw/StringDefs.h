@@ -60,6 +60,7 @@
 #define MwNtype "Itype"
 #define MwNstrikethrough "Istrikethrough"
 #define MwNunderline "Iunderline"
+#define MwNsingleLine "IsingleLine"
 
 #define MwNtitle "Stitle"
 #define MwNtext "Stext"

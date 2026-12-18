@@ -32,6 +32,7 @@ static int wcreate(MwWidget handle) {
 	MwSetDefault(handle);
 	MwSetInteger(handle, MwNhasBorder, 0);
 	MwSetInteger(handle, MwNinverted, 1);
+	MwSetInteger(handle, MwNsingleLine, 0);
 
 	MwLLSetCursor(handle->lowlevel, &MwCursorText, &MwCursorTextMask);
 
@@ -181,6 +182,17 @@ static void prop_change(MwWidget handle, const char* key) {
 	}
 }
 
+/* cursor.x is always MwTextWidth of the prefix before index */
+static void update_cursor_x(MwWidget handle) {
+	MwText txt = handle->internal;
+	char*  s   = MwStringDuplicate(txt->lines[txt->line].line);
+
+	s[txt->index] = 0;
+	txt->cursor.x = MwTextWidth(handle, NULL, s);
+
+	free(s);
+}
+
 /* keeps the cursor inside the text, it can be stale after the text was replaced */
 static void clamp_cursor(MwWidget handle) {
 	MwText txt     = handle->internal;
@@ -215,14 +227,8 @@ static void clamp_cursor(MwWidget handle) {
 		changed	   = 1;
 	}
 	if(changed) {
-		char* s = MwStringDuplicate(txt->lines[txt->line].line);
-
-		s[txt->index] = 0;
-
-		txt->cursor.x = MwTextWidth(handle, NULL, s);
+		update_cursor_x(handle);
 		txt->cursor.y = txt->line * MwTextHeight(handle, NULL, "M");
-
-		free(s);
 	}
 }
 
@@ -289,6 +295,8 @@ static void key(MwWidget handle, int key) {
 
 	clamp_cursor(handle);
 
+	if(key == MwKEY_ENTER && MwGetInteger(handle, MwNsingleLine)) return;
+
 	switch(key) {
 	case MwKEY_ENTER:
 	{
@@ -319,32 +327,31 @@ static void key(MwWidget handle, int key) {
 	case MwKEY_BACKSPACE:
 	{
 		if(txt->index > 0) {
-			char* text = txt->lines[txt->line].line;
-			int   b	   = 0;
+			char* text  = txt->lines[txt->line].line;
+			int   start = 0;
+			int   end   = 0;
+			int   pos   = 0;
 
-			l    = malloc(strlen(text) + 1);
-			l[0] = 0;
-
-			while(*text) {
+			while(text[pos]) {
 				int c;
+				int n = MwUTF8ToUTF32(text + pos, &c);
 
-				b = MwUTF8ToUTF32(text, &c);
-				if(b == 0) break;
-				memcpy(u, text, b);
-				u[b] = 0;
-				text += b;
-
-				if((text - txt->lines[txt->line].line) == txt->index) {
-					txt->cursor.x -= MwTextWidth(handle, NULL, u);
-					txt->index -= b;
-				} else {
-					strcat(l, u);
-				}
+				if(n == 0) break;
+				start = pos;
+				pos += n;
+				end = pos;
+				if(end >= txt->index) break;
 			}
+
+			l = malloc(strlen(text) + 1);
+			memcpy(l, text, start);
+			strcpy(l + start, text + end);
 
 			free(txt->lines[txt->line].line);
 			txt->lines[txt->line].line  = l;
 			txt->lines[txt->line].width = MwTextWidth(handle, NULL, txt->lines[txt->line].line);
+			txt->index		    = start;
+			update_cursor_x(handle);
 		} else if(txt->line > 0) {
 			char* text = MwStringConcat(txt->lines[txt->line - 1].line, txt->lines[txt->line].line);
 
@@ -374,38 +381,26 @@ static void key(MwWidget handle, int key) {
 	case MwKEY_LEFT:
 	case MwKEY_RIGHT:
 	{
-		if(key == MwKEY_LEFT ? (txt->index > 0) : (txt->index < strlen(txt->lines[txt->line].line))) {
-			char* text = txt->lines[txt->line].line;
-			int   m	   = key == MwKEY_LEFT ? -1 : 1;
+		char* text   = txt->lines[txt->line].line;
+		int   pos    = 0;
+		int   target = txt->index;
 
-			if(m == -1 && txt->index == 1) {
-				txt->index    = 0;
-				txt->cursor.x = 0;
-			} else {
-				l    = malloc(strlen(text) + 1);
-				l[0] = 0;
+		while(text[pos]) {
+			int c;
+			int n = MwUTF8ToUTF32(text + pos, &c);
 
-				while(*text) {
-					int c;
-					int n = MwUTF8ToUTF32(text, &c);
-					if(n == 0) break;
-					memcpy(u, text, n);
-					u[n] = 0;
-					text += n;
-
-					strcat(l, u);
-
-					if((text - txt->lines[txt->line].line) == (txt->index + m)) {
-						txt->cursor.x = MwTextWidth(handle, NULL, l);
-						break;
-					}
-				}
-
-				txt->index += m;
-
-				free(l);
+			if(n == 0) break;
+			if(key == MwKEY_LEFT) {
+				if(pos < txt->index) target = pos;
+			} else if(pos + n > txt->index) {
+				target = pos + n;
+				break;
 			}
+			pos += n;
 		}
+
+		txt->index = target;
+		update_cursor_x(handle);
 
 		calc_width(handle);
 		layout(handle);
@@ -466,7 +461,9 @@ static void clipboard(MwWidget handle, const char* data) {
 	oldlinestr = MwStringDuplicate(txt->lines[txt->line].line);
 
 	for(i = 0;; i++) {
-		if(clip[i] == '\n' || clip[i] == 0) {
+		if(clip[i] == '\n' && MwGetInteger(handle, MwNsingleLine)) {
+			clip[i] = 0;
+		}else if(clip[i] == '\n' || clip[i] == 0) {
 			int c = clip[i];
 
 			clip[i] = 0;
@@ -540,11 +537,13 @@ static int get_prop(MwWidget handle, const char* key, void* out) {
 
 		for(i = 0; i < arrlen(txt->lines); i++) {
 			strcat(*s, txt->lines[i].line);
+			if(!MwGetInteger(handle, MwNsingleLine)){
 #ifdef _WIN32
-			strcat(*s, "\r\n");
+				strcat(*s, "\r\n");
 #else
-			strcat(*s, "\n");
+				strcat(*s, "\n");
 #endif
+			}
 		}
 
 		return 0;
