@@ -1223,9 +1223,14 @@ void MwReparent(MwWidget handle, MwWidget new_parent) {
 	}
 
 	if(new_parent == NULL) {
+		/* FIXME: tick list gets lost */
+		
 		handle->top_step = 1;
 		arrput(handle->tick_list, handle);
 	} else {
+		int i;
+		for(i = 0; i < arrlen(handle->tick_list); i++) arrput(new_parent->tick_list, handle->tick_list[i]);
+
 		handle->top_step = 0;
 		arrfree(handle->tick_list);
 	}
